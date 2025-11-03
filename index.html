@@ -525,7 +525,7 @@
                 { main: "PRACTICAL", thai: "ใช้ได้จริง", correct: "THEORETICAL", antonymThai: "ตามทฤษฎี", decoy: "USEFUL" },
                 { main: "GENEROUS", thai: "ใจกว้าง", correct: "SELFISH", antonymThai: "เห็นแก่ตัว", decoy: "KIND" },
             ]},
-            // ข้อมูลสำหรับ Level 6-20 (antonymThai จะถูกตั้งเป็น 'ไม่ระบุ' หากไม่ได้ระบุไว้)
+            // ข้อมูลสำหรับ Level 6-20
             { level: 6, title: "ขั้นสูง 1", questions: [
                 { main: "ACCEPT", thai: "ยอมรับ", correct: "REJECT", antonymThai: "ปฏิเสธ", decoy: "AGREE" },
                 { main: "ADVANCE", thai: "ก้าวหน้า", correct: "RETREAT", antonymThai: "ถอยกลับ", decoy: "PROGRESS" },
@@ -711,18 +711,18 @@
 
         // --- CONSTANTS ---
         const NORMAL_TIMER_MS = 5000;
-        const AUTO_PLAY_TIMER_MS = 3000; // เวลาที่ใช้ในโหมดอัตโนมัติ (3 วินาทีสำหรับ Timer Bar)
-        const AUTO_PLAY_PRE_REVEAL_DELAY_MS = 500; // NEW: หน่วงเวลาก่อนเฉลยอัตโนมัติเมื่อหมดเวลา
-        const AUTO_PLAY_POST_SPEECH_DELAY_MS = 500; // ดีเลย์หลังพูดเฉลยจบ (ก่อนไปข้อถัดไป)
+        const AUTO_PLAY_TIMER_MS = 3000; 
+        const AUTO_PLAY_PRE_REVEAL_DELAY_MS = 500; 
+        const AUTO_PLAY_POST_SPEECH_DELAY_MS = 500; 
 
         // --- ELEMENTS ---
         const mainContainer = document.getElementById('main-container');
         const levelSelectScreen = document.getElementById('level-select-screen');
-        const modeSelectScreen = document.getElementById('mode-select-screen'); // NEW
+        const modeSelectScreen = document.getElementById('mode-select-screen'); 
         const gameScreen = document.getElementById('game-screen');
         const levelGridEl = document.getElementById('level-grid');
         
-        // NEW Mode Selection Elements
+        // Mode Selection Elements
         const modeLevelTitleEl = document.getElementById('mode-level-title');
         const startNormalBtn = document.getElementById('start-normal-btn');
         const startAutoBtn = document.getElementById('start-auto-btn');
@@ -737,20 +737,22 @@
         const choiceA = document.getElementById('choice-A');
         const choiceB = document.getElementById('choice-B');
         const nextBtn = document.getElementById('next-btn');
-        const autoToggleBtn = document.getElementById('auto-toggle-btn'); // NEW
-        const gameFooterEl = document.getElementById('game-footer'); // NEW
+        const autoToggleBtn = document.getElementById('auto-toggle-btn'); 
+        const gameFooterEl = document.getElementById('game-footer'); 
         const choiceButtons = [choiceA, choiceB];
 
         // --- GAME STATE ---
         let currentLevelData = null;
-        let selectedLevelId = null; // NEW: Track selected level before mode choice
+        let selectedLevelId = null; 
         let currentQuizIndex = 0;
         let score = 0;
         let timerTimeout = null;
-        let autoPlayTimeout = null; // NEW
+        let autoPlayTimeout = null; 
         let isAnswered = false;
-        let isAutoPlay = false; // NEW
+        let isAutoPlay = false; 
         let isSpeaking = false;
+        let startedInAuto = false; // 🚩 NEW: ติดตามว่าเริ่มต้นด้วยโหมด Auto หรือไม่
+        let manualAnswerGiven = false; // 🚩 NEW: ติดตามว่ามีการตอบแบบแมนนวลหรือสลับออกจาก Auto หรือไม่
         let voices = [];
         let audioContext;
 
@@ -851,7 +853,7 @@
             document.getElementById(id).classList.add('active');
         }
         
-        // NEW: Show Mode Selection Screen
+        // Show Mode Selection Screen
         function setupModeSelection(levelId) {
             selectedLevelId = levelId;
             const levelData = allQuizData.find(data => data.level === levelId);
@@ -899,7 +901,7 @@
             });
         }
         
-        // NEW: Update Auto Play controls
+        // Update Auto Play controls
         function updateAutoPlayControls() {
             if (isAutoPlay) {
                 gameFooterEl.classList.add('auto-mode');
@@ -923,8 +925,20 @@
 
         function updateStatusBar() {
             levelTitleEl.textContent = `${currentLevelData.title} (Level ${currentLevelData.level})`;
-            qCountEl.textContent = `ข้อ: ${currentQuizIndex + 1}/${currentLevelData.questions.length}`;
-            scoreEl.textContent = `คะแนน: ${score}`;
+            scoreEl.textContent = `คะแนน: ${score}`; // แสดงคะแนนที่สะสม (Manual Mode)
+            
+            const totalQuestions = currentLevelData.questions.length;
+            
+            // 🚩 NEW: คำนวณคะแนนสุดท้ายเพื่อแสดงผลที่ถูกต้องในสถานะ Auto Play
+            let displayScore = score;
+            if (isAutoPlay && startedInAuto) {
+                // ถ้ายังอยู่ในโหมด Auto และเริ่มต้นด้วย Auto ให้แสดงเป็นคะแนนเต็ม (เพื่อบอกว่ากำลังเก็บคะแนน 10)
+                 displayScore = totalQuestions; 
+            }
+
+            qCountEl.textContent = `ข้อ: ${currentQuizIndex + 1}/${totalQuestions}`;
+            scoreEl.textContent = `คะแนน: ${displayScore}`;
+
         }
 
         // --- GAME LOGIC ---
@@ -934,7 +948,9 @@
             currentLevelData = allQuizData.find(data => data.level === levelId);
             currentQuizIndex = 0;
             score = 0;
-            isAutoPlay = autoMode; // Set initial mode
+            isAutoPlay = autoMode; 
+            startedInAuto = autoMode; // 🚩 NEW: บันทึกว่าเริ่มต้นด้วยโหมด Auto
+            manualAnswerGiven = !autoMode; // 🚩 NEW: ถ้าเริ่มโหมดปกติถือว่ามีการตอบแมนนวลตั้งแต่แรก
             
             if (levelId >= 11) {
                 mainContainer.classList.add('hard-theme');
@@ -949,7 +965,7 @@
 
         function nextQuestion() {
             clearTimeout(timerTimeout);
-            clearTimeout(autoPlayTimeout); // NEW: Cancel auto-advance timeout
+            clearTimeout(autoPlayTimeout); 
             window.speechSynthesis.cancel();
             
             if (currentQuizIndex >= currentLevelData.questions.length) {
@@ -972,6 +988,7 @@
                 btn.style.height = 'auto';
                 btn.style.padding = '1.5rem';
                 btn.style.margin = '0';
+                btn.disabled = isAutoPlay; // Disable buttons if AutoPlay is active
             });
             
             updateStatusBar();
@@ -983,11 +1000,8 @@
             // แสดงคำแปลของคำศัพท์หลักในวงเล็บ
             thaiTranslationEl.textContent = `(${q.thai})`; 
             
-            // Disable buttons if AutoPlay is active
-            choiceButtons.forEach(btn => btn.disabled = isAutoPlay);
-
             // **********************************************
-            // [แก้ไข 1] อ่านเฉพาะคำศัพท์ภาษาอังกฤษ 1 ครั้ง
+            // อ่านเฉพาะคำศัพท์ภาษาอังกฤษ 1 ครั้ง
             // **********************************************
             speakText(q.main, 'en-US'); 
             // **********************************************
@@ -1021,9 +1035,7 @@
             timerTimeout = setTimeout(() => {
                 if (!isAnswered) {
                     if (isAutoPlay) {
-                        // *****************************************************************
-                        // [แก้ไข 1] เพิ่ม 0.5s หน่วงเวลาก่อนเรียก checkAnswer เมื่อหมดเวลา 3 วินาที
-                        // *****************************************************************
+                        // เพิ่ม 0.5s หน่วงเวลาก่อนเรียก checkAnswer เมื่อหมดเวลา 3 วินาที
                         setTimeout(() => {
                              checkAnswer(null, true); 
                         }, AUTO_PLAY_PRE_REVEAL_DELAY_MS);
@@ -1035,7 +1047,7 @@
             }, durationMs); 
         }
         
-        // NEW: startAutoPlay/stopAutoPlay logic
+        // startAutoPlay/stopAutoPlay logic
         function startAutoPlay() {
             if (isAutoPlay) return;
             isAutoPlay = true;
@@ -1055,6 +1067,8 @@
             clearTimeout(autoPlayTimeout);
             window.speechSynthesis.cancel();
             
+            manualAnswerGiven = true; // 🚩 NEW: การสลับออกจาก Auto Mode ถือเป็นการกระทำแบบแมนนวล
+
             updateAutoPlayControls();
             
             if (!isAnswered && currentQuizIndex < currentLevelData.questions.length) {
@@ -1083,21 +1097,30 @@
             const correctWord = currentQ.correct;
             const correctThai = currentQ.antonymThai || 'ไม่ระบุ'; 
             
-            // If isAuto is true, score is always incremented, selection is ignored.
-            // If isAuto is false (normal mode), check selection.
+            // isCorrect: ถ้าเป็น Auto จะถือว่าถูกเสมอ
             const isCorrect = isAuto ? true : (selectedBtn && selectedBtn.getAttribute('data-correct') === 'true');
 
             // 1. Stop reading and play tone
             window.speechSynthesis.cancel();
             if (isCorrect) {
                 playCorrectTone();
-                if (!isAuto) score++; // Only increase score if it's NOT an auto-reveal on timer expiration
+                // 🚩 NEW: ให้คะแนนเมื่อตอบถูกในโหมดปกติเท่านั้น (เพื่อรองรับการสลับไปโหมดปกติ)
+                if (!isAuto) score++; 
                 
+                // 🚩 NEW: ถ้าไม่ใช่ Auto (คือตอบแมนนวล) ให้ตั้งค่าแฟล็กว่ามีการตอบแมนนวลแล้ว
+                if (!isAuto) {
+                    manualAnswerGiven = true; 
+                }
+
                 mainPromptEl.textContent = isAuto ? '✅ (Auto) เฉลยคำตอบ' : '✅ ถูกต้อง!';
                 thaiTranslationEl.textContent = `คำตอบ: ${correctWord} (${correctThai})`; 
                 thaiTranslationEl.style.color = 'var(--color-correct)'; 
             } else {
                 playFailTone();
+                // 🚩 NEW: ถ้าตอบผิด (ในโหมดปกติ) ก็ถือว่ามีการตอบแมนนวลแล้ว
+                if (!isAuto) {
+                    manualAnswerGiven = true; 
+                }
                 mainPromptEl.textContent = selectedBtn ? '❌ ผิด!' : 'หมดเวลา!';
                 thaiTranslationEl.textContent = `คำตอบที่ถูกต้อง: ${correctWord} (${correctThai})`;
                 thaiTranslationEl.style.color = 'var(--color-wrong)'; 
@@ -1113,9 +1136,7 @@
             // 3. Reveal and animate
             const speechEndAction = () => {
                 if (isAutoPlay) {
-                    // ***************************************************************
-                    // [แก้ไข 2] จังหวะการเปลี่ยนข้อ (ทำงานตามที่ร้องขอไว้แล้ว 0.5 วินาที)
-                    // ***************************************************************
+                    // จังหวะการเปลี่ยนข้อ 0.5 วินาที
                     autoPlayTimeout = setTimeout(() => {
                         currentQuizIndex++;
                         nextQuestion();
@@ -1155,17 +1176,28 @@
 
 
         function endGame() {
+            
+            const totalQuestions = currentLevelData.questions.length; // 10
+            let finalScore = score; // ใช้คะแนนที่สะสมในโหมดปกติเป็นค่าเริ่มต้น
+
+            // 🚩 NEW: ตรวจสอบเงื่อนไขการให้คะแนนเต็ม 10 สำหรับ Auto Mode
+            if (startedInAuto && !manualAnswerGiven) {
+                // ถ้าเริ่มต้นด้วย Auto Mode และไม่เคยมีการตอบ/สลับไปโหมดแมนนวลเลย
+                finalScore = totalQuestions; // ให้คะแนนเต็ม 10
+            }
+
+
             isAutoPlay = false; // Reset mode
             clearTimeout(autoPlayTimeout);
             
             levelTitleEl.textContent = `จบ Level ${currentLevelData.level}!`;
             qCountEl.textContent = '';
             
-            mainPromptEl.textContent = `คุณทำได้ ${score}/${currentLevelData.questions.length} ข้อ`;
+            mainPromptEl.textContent = `คุณทำได้ ${finalScore}/${totalQuestions} ข้อ`; // ใช้ finalScore
             thaiTranslationEl.textContent = 'กลับสู่หน้าหลักเพื่อเริ่มใหม่';
             
             mainPromptEl.style.fontSize = '2.5rem';
-            mainPromptEl.style.color = score >= 8 ? 'var(--color-correct)' : 'var(--color-wrong)';
+            mainPromptEl.style.color = finalScore >= 8 ? 'var(--color-correct)' : 'var(--color-wrong)'; // ใช้ finalScore
 
             choiceButtons.forEach(btn => btn.style.display = 'none');
             
@@ -1180,7 +1212,7 @@
             if (audioContext && audioContext.state === 'suspended') {
                  audioContext.resume();
             }
-            // NEW: Only allow clicking in normal mode
+            // Only allow clicking in normal mode
             if (!isAnswered && !isAutoPlay) { 
                 checkAnswer(e.target, false);
             }
@@ -1189,7 +1221,7 @@
         choiceA.addEventListener('click', handleChoiceClick);
         choiceB.addEventListener('click', handleChoiceClick);
 
-        // NEW: Event listeners for Mode Selection buttons
+        // Event listeners for Mode Selection buttons
         startNormalBtn.addEventListener('click', () => {
             startGame(selectedLevelId, false);
         });
@@ -1200,9 +1232,8 @@
              mainContainer.classList.remove('hard-theme');
              showScreen('level-select-screen');
         });
-        // END NEW: Event listeners for Mode Selection buttons
         
-        // NEW: Auto Play Toggle Button Handler
+        // Auto Play Toggle Button Handler
         autoToggleBtn.addEventListener('click', () => {
             if (isAutoPlay) {
                 stopAutoPlay();
@@ -1214,13 +1245,15 @@
 
         nextBtn.addEventListener('click', () => {
             window.speechSynthesis.cancel();
-            clearTimeout(autoPlayTimeout); // NEW: Always clear auto-advance on manual skip
+            clearTimeout(autoPlayTimeout); 
             
             if (currentQuizIndex >= currentLevelData.questions.length) {
                 // End game / Back to home
                 choiceButtons.forEach(btn => btn.style.display = 'block');
                 mainContainer.classList.remove('hard-theme');
                 isAutoPlay = false; // Reset state
+                startedInAuto = false; // Reset state
+                manualAnswerGiven = false; // Reset state
                 showScreen('level-select-screen');
             } else {
                 // Normal mode advance / Auto mode skip
