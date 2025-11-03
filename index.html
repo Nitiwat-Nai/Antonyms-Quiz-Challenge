@@ -424,7 +424,7 @@
                 </button>
                 <button id="start-auto-btn" class="mode-btn">
                     🤖 เล่นอัตโนมัติ (Auto Mode)
-                    <span style="display:block; font-size: 0.8em; font-weight: 400;">เฉลยอัตโนมัติ, เวลา 3 วินาที</span>
+                    <span style="display:block; font-size: 0.8em; font-weight: 400;">เฉลยอัตโนมัติ, เวลา 3.5 วินาที</span>
                 </button>
             </div>
             <button id="back-to-level-btn" class="mode-btn" style="width: 80%; background-color: #B0BEC5; box-shadow: 0 5px 0 #90A4AE;">
@@ -711,8 +711,9 @@
 
         // --- CONSTANTS ---
         const NORMAL_TIMER_MS = 5000;
-        const AUTO_PLAY_TIMER_MS = 3000; // เวลาที่ใช้ในโหมดอัตโนมัติ (3 วินาที)
-        const AUTO_PLAY_POST_SPEECH_DELAY_MS = 500; // ดีเลย์หลังพูดเฉลยจบ
+        const AUTO_PLAY_TIMER_MS = 3000; // เวลาที่ใช้ในโหมดอัตโนมัติ (3 วินาทีสำหรับ Timer Bar)
+        const AUTO_PLAY_PRE_REVEAL_DELAY_MS = 500; // NEW: หน่วงเวลาก่อนเฉลยอัตโนมัติเมื่อหมดเวลา
+        const AUTO_PLAY_POST_SPEECH_DELAY_MS = 500; // ดีเลย์หลังพูดเฉลยจบ (ก่อนไปข้อถัดไป)
 
         // --- ELEMENTS ---
         const mainContainer = document.getElementById('main-container');
@@ -813,7 +814,7 @@
         }
 
         function speakText(text, lang, onEndCallback = null) {
-            if (!('speechSynthesis' in window) || isSpeaking) {
+            if (!('speechSynthesis' in window)) {
                 if(onEndCallback) onEndCallback();
                 return;
             }
@@ -985,12 +986,11 @@
             // Disable buttons if AutoPlay is active
             choiceButtons.forEach(btn => btn.disabled = isAutoPlay);
 
-            // Speak the Thai translation of the main word (better user experience in Antonyms)
-            // Then speak English
-            speakText(q.thai, 'th-TH', () => {
-                // Callback to speak English after Thai
-                speakText(q.main, 'en-US');
-            });
+            // **********************************************
+            // [แก้ไข 1] อ่านเฉพาะคำศัพท์ภาษาอังกฤษ 1 ครั้ง
+            // **********************************************
+            speakText(q.main, 'en-US'); 
+            // **********************************************
 
 
             const choices = [q.correct, q.decoy];
@@ -1005,7 +1005,7 @@
         }
 
         function startTimer() {
-            const durationMs = isAutoPlay ? AUTO_PLAY_TIMER_MS : NORMAL_TIMER_MS; // NEW: Use different time based on mode
+            const durationMs = isAutoPlay ? AUTO_PLAY_TIMER_MS : NORMAL_TIMER_MS; 
             const durationSec = durationMs / 1000;
 
             timerBarEl.style.transition = 'none';
@@ -1020,8 +1020,17 @@
 
             timerTimeout = setTimeout(() => {
                 if (!isAnswered) {
-                    // NEW: Pass true if it's an auto-answer
-                    checkAnswer(null, isAutoPlay); 
+                    if (isAutoPlay) {
+                        // *****************************************************************
+                        // [แก้ไข 1] เพิ่ม 0.5s หน่วงเวลาก่อนเรียก checkAnswer เมื่อหมดเวลา 3 วินาที
+                        // *****************************************************************
+                        setTimeout(() => {
+                             checkAnswer(null, true); 
+                        }, AUTO_PLAY_PRE_REVEAL_DELAY_MS);
+                        
+                    } else {
+                        checkAnswer(null, false); 
+                    }
                 }
             }, durationMs); 
         }
@@ -1104,7 +1113,9 @@
             // 3. Reveal and animate
             const speechEndAction = () => {
                 if (isAutoPlay) {
-                    // Automatic progression after speech ends
+                    // ***************************************************************
+                    // [แก้ไข 2] จังหวะการเปลี่ยนข้อ (ทำงานตามที่ร้องขอไว้แล้ว 0.5 วินาที)
+                    // ***************************************************************
                     autoPlayTimeout = setTimeout(() => {
                         currentQuizIndex++;
                         nextQuestion();
